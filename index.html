@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Alice - XV Anos</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  .stage { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
+  .screen { display: none; width: 100%; height: 100%; }
+  .screen.active { display: flex; align-items: center; justify-content: center; }
+  video { width: 100%; height: 100%; object-fit: contain; background: #000; }
+
+  /* Convite: a caixa mantém a proporção da imagem para os botões ficarem sempre no lugar certo */
+  .convite { position: relative; aspect-ratio: 957 / 1644; height: 100%; max-width: 100%; }
+  .convite img { width: 100%; height: 100%; display: block; }
+  .btn {
+    position: absolute; top: 71.6%; width: 14.6%; aspect-ratio: 1; border-radius: 50%;
+    display: block; background: transparent; border: 0; cursor: pointer;
+    -webkit-tap-highlight-color: transparent; outline: none;
+  }
+  .btn.presente { left: 37.1%; }
+  .btn.pessoas  { left: 52.8%; }
+  .btn.local    { left: 68.1%; }
+  /* Para ver/ajustar a posição dos botões, abra o site com ?debug no final do endereço */
+  body.debug .btn { background: rgba(255, 0, 0, .35); }
+</style>
+</head>
+<body>
+<div class="stage">
+
+  <!-- VÍDEO 1: toca direto em loop, sem botões. Clicar na tela vai pro vídeo 2 -->
+  <div class="screen active" id="s1">
+    <video id="v1" src="1.mp4" autoplay muted loop playsinline preload="auto"></video>
+  </div>
+
+  <!-- VÍDEO 2: toca direto; ao terminar vai pro convite -->
+  <div class="screen" id="s2">
+    <video id="v2" src="2.mp4" playsinline preload="auto"></video>
+  </div>
+
+  <!-- CONVITE com botões invisíveis -->
+  <div class="screen" id="s3">
+    <div class="convite">
+      <img src="Convite_1.png" alt="Convite Alice XV Anos">
+      <!-- TROQUE os links abaixo pelos reais -->
+      <a class="btn presente" href="#" id="b-presente" aria-label="Lista de presentes"></a>
+      <a class="btn pessoas"  href="#" id="b-pessoas"  aria-label="Confirmar presença"></a>
+      <a class="btn local"    href="#" id="b-local"    aria-label="Localização"></a>
+    </div>
+  </div>
+
+</div>
+
+<script>
+  // ====== LINKS DOS BOTÕES (edite aqui) ======
+  const LINKS = {
+    presente: "#", // ex: link da lista de presentes
+    pessoas:  "#", // ex: https://wa.me/55DDDNUMERO?text=Confirmo%20presença
+    local:    "https://maps.app.goo.gl/HkK9p5v7SyphNr5T9"
+  };
+  // ===========================================
+
+  if (location.search.includes("debug")) document.body.classList.add("debug");
+
+  const $ = id => document.getElementById(id);
+  const show = id => document.querySelectorAll(".screen").forEach(s => s.classList.toggle("active", s.id === id));
+
+  for (const k of ["presente", "pessoas", "local"]) {
+    const el = $("b-" + k);
+    el.href = LINKS[k];
+    if (LINKS[k] !== "#") el.target = "_blank", el.rel = "noopener";
+    else el.addEventListener("click", e => e.preventDefault());
+  }
+
+  const v1 = $("v1"), v2 = $("v2");
+  let started = false;
+
+  // garante que o vídeo 1 toque (alguns navegadores exigem play() manual)
+  v1.play().catch(() => {});
+
+  // Clique em qualquer lugar da tela do vídeo 1 -> vídeo 2
+  $("s1").addEventListener("click", () => {
+    if (started) return;
+    started = true;
+    v1.pause();
+    show("s2");
+    v2.currentTime = 0;
+    v2.play().catch(() => { v2.muted = true; v2.play(); });
+  });
+
+  // Fim do vídeo 2 OU clique em qualquer lugar da tela -> convite
+  function irParaConvite() { v2.pause(); show("s3"); }
+  v2.addEventListener("ended", irParaConvite);
+  // O clique só funciona depois de X segundos de vídeo (mude aqui o tempo)
+  const SEGUNDOS_ATE_PODER_PULAR = 6;
+  $("s2").addEventListener("click", () => {
+    if (v2.currentTime >= SEGUNDOS_ATE_PODER_PULAR) irParaConvite();
+  });
+</script>
+</body>
+</html>
