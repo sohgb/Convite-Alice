@@ -33,6 +33,21 @@
   /* Para ver/ajustar a posição dos botões, abra o site com ?debug no final do endereço */
   body.debug .btn { background: rgba(255, 0, 0, .35); }
 
+  /* Botão discreto da música */
+  .som {
+    position: fixed; z-index: 20; right: calc(12px + env(safe-area-inset-right, 0px));
+    top: calc(12px + env(safe-area-inset-top, 0px));
+    width: 38px; height: 38px; border-radius: 50%; padding: 0; cursor: pointer;
+    display: none; align-items: center; justify-content: center;
+    background: rgba(30, 18, 6, .45); border: 1px solid rgba(214, 170, 96, .55);
+    color: #f1d59a; opacity: .6; transition: opacity .2s; -webkit-tap-highlight-color: transparent;
+  }
+  .som.on { display: flex; }
+  .som:hover, .som:active { opacity: 1; }
+  .som svg { width: 18px; height: 18px; }
+  .som .riscado { display: none; }
+  .som.mudo .riscado { display: block; }
+
   .toast {
     position: fixed; left: 50%; bottom: calc(40px + env(safe-area-inset-bottom, 0px));
     transform: translate(-50%, 20px); opacity: 0; pointer-events: none;
@@ -76,6 +91,13 @@
   </div>
 
 </div>
+<audio id="musica" src="musica.mp3" preload="auto"></audio>
+<button class="som" id="b-som" aria-label="Ligar ou desligar a música">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>
+    <line class="riscado" x1="3" y1="3" x2="21" y2="21"/>
+  </svg>
+</button>
 <div class="toast" id="toast">Pix copiado! ✨</div>
 
 <script>
@@ -85,6 +107,8 @@
     local:   "https://maps.app.goo.gl/HkK9p5v7SyphNr5T9"
   };
   const PIX = "170.208.887.12";
+  const VOLUME_VIDEO2 = 0.25;   // volume da música enquanto o vídeo 2 toca (0 a 1)
+  const VOLUME_CONVITE = 0.6;   // volume da música no convite e na lista (0 a 1)
   const SEGUNDOS_ATE_PODER_PULAR = 6; // tempo do vídeo 2 até o clique pular pro convite
   // ========================
 
@@ -130,6 +154,41 @@
     avisar(ok ? "Pix copiado! ✨" : "Não deu pra copiar. Pix: " + PIX);
   });
 
+  // Música (começa no primeiro clique, toca até acabar)
+  const musica = $("musica"), bSom = $("b-som");
+  let ctx, ganho, pausadoPeloUsuario = false, volumeAlvo = VOLUME_VIDEO2;
+  function aplicarVolume(v) {
+    volumeAlvo = v;
+    if (ganho) ganho.gain.linearRampToValueAtTime(v, ctx.currentTime + 1.2);
+    else musica.volume = v;
+  }
+  function iniciarMusica() {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      ctx = new AC();
+      ganho = ctx.createGain();
+      ganho.gain.value = volumeAlvo;
+      ctx.createMediaElementSource(musica).connect(ganho).connect(ctx.destination);
+      if (ctx.state === "suspended") ctx.resume();
+    } catch (e) { ctx = ganho = null; musica.volume = volumeAlvo; }
+    musica.play().catch(() => {});
+    bSom.classList.add("on");
+  }
+  bSom.addEventListener("click", () => {
+    if (musica.paused) {
+      pausadoPeloUsuario = false;
+      if (ctx && ctx.state === "suspended") ctx.resume();
+      if (musica.ended) musica.currentTime = 0;
+      musica.play().catch(() => {});
+      bSom.classList.remove("mudo");
+    } else {
+      pausadoPeloUsuario = true;
+      musica.pause();
+      bSom.classList.add("mudo");
+    }
+  });
+  musica.addEventListener("ended", () => bSom.classList.add("mudo"));
+
   // Vídeos
   const v1 = $("v1"), v2 = $("v2");
   let started = false;
@@ -140,13 +199,14 @@
     if (started) return;
     started = true;
     v1.pause();
+    iniciarMusica();
     show("s2");
     v2.currentTime = 0;
     v2.play().catch(() => { v2.muted = true; v2.play(); });
   });
 
   // Fim do vídeo 2, ou clique depois de X segundos -> convite
-  function irParaConvite() { v2.pause(); show("s3"); }
+  function irParaConvite() { v2.pause(); aplicarVolume(VOLUME_CONVITE); show("s3"); }
   v2.addEventListener("ended", irParaConvite);
   $("s2").addEventListener("click", () => {
     if (v2.currentTime >= SEGUNDOS_ATE_PODER_PULAR) irParaConvite();
