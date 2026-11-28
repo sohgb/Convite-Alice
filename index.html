@@ -6,24 +6,41 @@
 <title>Alice - XV Anos</title>
 <style>
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
-  .stage { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
-  .screen { display: none; width: 100%; height: 100%; }
-  .screen.active { display: flex; align-items: center; justify-content: center; }
+  .stage { position: fixed; inset: 0; }
+  .screen { display: none; width: 100%; height: 100%; align-items: center; justify-content: center; }
+  .screen.active { display: flex; }
   video { width: 100%; height: 100%; object-fit: contain; background: #000; }
 
-  /* Convite: a caixa mantém a proporção da imagem para os botões ficarem sempre no lugar certo */
-  .convite { position: relative; aspect-ratio: 957 / 1644; height: 100%; max-width: 100%; }
-  .convite img { width: 100%; height: 100%; display: block; }
+  /* Caixa com a mesma proporção da imagem: os botões ficam sempre no lugar certo */
+  .box { position: relative; height: 100%; max-width: 100%; }
+  .box img { width: 100%; height: 100%; display: block; }
+  #s3 .box { aspect-ratio: 956 / 1645; }
+  #s4 .box { aspect-ratio: 942 / 1670; }
+
   .btn {
-    position: absolute; top: 71.6%; width: 14.6%; aspect-ratio: 1; border-radius: 50%;
-    display: block; background: transparent; border: 0; cursor: pointer;
-    -webkit-tap-highlight-color: transparent; outline: none;
+    position: absolute; display: block; background: transparent; border: 0; padding: 0;
+    cursor: pointer; -webkit-tap-highlight-color: transparent; outline: none;
   }
-  .btn.presente { left: 37.1%; }
-  .btn.pessoas  { left: 52.8%; }
-  .btn.local    { left: 68.1%; }
+  /* Botões do convite (círculos) */
+  #s3 .btn { top: 79.3%; width: 15.7%; aspect-ratio: 1; border-radius: 50%; }
+  .presente { left: 27.5%; }
+  .pessoas  { left: 45.0%; }
+  .local    { left: 62.4%; }
+  /* Lista de presentes */
+  .pix   { left: 9%; top: 31.4%; width: 82%; height: 9.9%; border-radius: 22px; }
+  .voltar { left: 5.5%; top: 1.5%; width: 12.7%; aspect-ratio: 1; border-radius: 50%; }
+
   /* Para ver/ajustar a posição dos botões, abra o site com ?debug no final do endereço */
   body.debug .btn { background: rgba(255, 0, 0, .35); }
+
+  .toast {
+    position: fixed; left: 50%; bottom: calc(40px + env(safe-area-inset-bottom, 0px));
+    transform: translate(-50%, 20px); opacity: 0; pointer-events: none;
+    background: rgba(40, 25, 10, .92); color: #f3d9a0; border: 1px solid #c8964a;
+    padding: 12px 22px; border-radius: 999px; font: 600 16px Georgia, serif;
+    transition: opacity .25s, transform .25s;
+  }
+  .toast.on { opacity: 1; transform: translate(-50%, 0); }
 </style>
 </head>
 <body>
@@ -34,52 +51,91 @@
     <video id="v1" src="1.mp4" autoplay muted loop playsinline preload="auto"></video>
   </div>
 
-  <!-- VÍDEO 2: toca direto; ao terminar vai pro convite -->
+  <!-- VÍDEO 2: toca direto; ao terminar (ou clicando depois de alguns segundos) vai pro convite -->
   <div class="screen" id="s2">
     <video id="v2" src="2.mp4" playsinline preload="auto"></video>
   </div>
 
   <!-- CONVITE com botões invisíveis -->
   <div class="screen" id="s3">
-    <div class="convite">
+    <div class="box">
       <img src="Convite_1.png" alt="Convite Alice XV Anos">
-      <!-- TROQUE os links abaixo pelos reais -->
       <a class="btn presente" href="#" id="b-presente" aria-label="Lista de presentes"></a>
       <a class="btn pessoas"  href="#" id="b-pessoas"  aria-label="Confirmar presença"></a>
       <a class="btn local"    href="#" id="b-local"    aria-label="Localização"></a>
     </div>
   </div>
 
+  <!-- LISTA DE PRESENTES -->
+  <div class="screen" id="s4">
+    <div class="box">
+      <img src="Presentes.png" alt="Lista de presentes">
+      <button class="btn voltar" id="b-voltar" aria-label="Voltar ao convite"></button>
+      <button class="btn pix" id="b-pix" aria-label="Copiar o Pix"></button>
+    </div>
+  </div>
+
 </div>
+<div class="toast" id="toast">Pix copiado! ✨</div>
 
 <script>
-  // ====== LINKS DOS BOTÕES (edite aqui) ======
+  // ====== EDITE AQUI ======
   const LINKS = {
-    presente: "#", // ex: link da lista de presentes
-    pessoas:  "#", // ex: https://wa.me/55DDDNUMERO?text=Confirmo%20presença
-    local:    "https://maps.app.goo.gl/HkK9p5v7SyphNr5T9"
+    pessoas: "#",  // ex: https://wa.me/55DDDNUMERO?text=Confirmo%20presença
+    local:   "https://maps.app.goo.gl/HkK9p5v7SyphNr5T9"
   };
-  // ===========================================
+  const PIX = "170.208.887.12";
+  const SEGUNDOS_ATE_PODER_PULAR = 6; // tempo do vídeo 2 até o clique pular pro convite
+  // ========================
 
   if (location.search.includes("debug")) document.body.classList.add("debug");
 
   const $ = id => document.getElementById(id);
   const show = id => document.querySelectorAll(".screen").forEach(s => s.classList.toggle("active", s.id === id));
 
-  for (const k of ["presente", "pessoas", "local"]) {
-    const el = $("b-" + k);
-    el.href = LINKS[k];
-    if (LINKS[k] !== "#") el.target = "_blank", el.rel = "noopener";
+  // Botões do convite
+  function configLink(el, url) {
+    el.href = url;
+    if (url !== "#") { el.target = "_blank"; el.rel = "noopener"; }
     else el.addEventListener("click", e => e.preventDefault());
   }
+  configLink($("b-pessoas"), LINKS.pessoas);
+  configLink($("b-local"), LINKS.local);
 
+  $("b-presente").addEventListener("click", e => { e.preventDefault(); show("s4"); });
+  $("b-voltar").addEventListener("click", () => show("s3"));
+
+  // Copiar Pix
+  const toast = $("toast");
+  let toastTimer;
+  function avisar(msg) {
+    toast.textContent = msg;
+    toast.classList.add("on");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.remove("on"), 2200);
+  }
+  function copiarFallback(texto) {
+    const t = document.createElement("textarea");
+    t.value = texto; t.style.position = "fixed"; t.style.opacity = "0";
+    document.body.appendChild(t); t.select();
+    let ok = false;
+    try { ok = document.execCommand("copy"); } catch (e) {}
+    document.body.removeChild(t);
+    return ok;
+  }
+  $("b-pix").addEventListener("click", async () => {
+    let ok = false;
+    try { await navigator.clipboard.writeText(PIX); ok = true; }
+    catch (e) { ok = copiarFallback(PIX); }
+    avisar(ok ? "Pix copiado! ✨" : "Não deu pra copiar. Pix: " + PIX);
+  });
+
+  // Vídeos
   const v1 = $("v1"), v2 = $("v2");
   let started = false;
-
-  // garante que o vídeo 1 toque (alguns navegadores exigem play() manual)
   v1.play().catch(() => {});
 
-  // Clique em qualquer lugar da tela do vídeo 1 -> vídeo 2
+  // Clique em qualquer lugar do vídeo 1 -> vídeo 2
   $("s1").addEventListener("click", () => {
     if (started) return;
     started = true;
@@ -89,11 +145,9 @@
     v2.play().catch(() => { v2.muted = true; v2.play(); });
   });
 
-  // Fim do vídeo 2 OU clique em qualquer lugar da tela -> convite
+  // Fim do vídeo 2, ou clique depois de X segundos -> convite
   function irParaConvite() { v2.pause(); show("s3"); }
   v2.addEventListener("ended", irParaConvite);
-  // O clique só funciona depois de X segundos de vídeo (mude aqui o tempo)
-  const SEGUNDOS_ATE_PODER_PULAR = 6;
   $("s2").addEventListener("click", () => {
     if (v2.currentTime >= SEGUNDOS_ATE_PODER_PULAR) irParaConvite();
   });
