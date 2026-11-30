@@ -102,8 +102,12 @@
 
 <script>
   // ====== EDITE AQUI ======
+  const WHATSAPP = "5521988544820"; // 55 + DDD + número, só números
+  const MENSAGEM =
+`Olá! Gostaria de CONFIRMAR PRESENÇA nos XV ANOS da ALICE, no dia 30/01/2027. Escreva abaixo o NOME e SOBRENOME de quem deseja confirmar e a IDADE de TODOS que estarão presentes`;
+
   const LINKS = {
-    pessoas: "#",  // ex: https://wa.me/55DDDNUMERO?text=Confirmo%20presença
+    pessoas: "https://wa.me/" + WHATSAPP + "?text=" + encodeURIComponent(MENSAGEM),
     local:   "https://maps.app.goo.gl/HkK9p5v7SyphNr5T9"
   };
   const PIX = "170.208.887.12";
